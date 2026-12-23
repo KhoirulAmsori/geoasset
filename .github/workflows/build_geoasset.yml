@@ -30,8 +30,8 @@ jobs:
           export TZ="Asia/Jakarta"
           sudo locale-gen id_ID.UTF-8
           echo "BUILDTIME=$(LC_TIME=id_ID.UTF-8 date '+%a, %d/%m/%Y - %H:%M:%S')" >> $GITHUB_ENV
+          echo "OISD_BIG=https://big.oisd.nl/dnsmasq" >> $GITHUB_ENV
           echo "OISD_SMALL=https://small.oisd.nl/dnsmasq" >> $GITHUB_ENV
-          echo "OISD_NSFW=https://nsfw.oisd.nl/dnsmasq" >> $GITHUB_ENV
           echo "OISD_NSFW_SMALL=https://nsfw-small.oisd.nl/dnsmasq" >> $GITHUB_ENV
           
           # Folder untuk penerbitan
@@ -95,10 +95,24 @@ jobs:
           
           cd geosite-build
           
-          EXCLUDE_OISD_SMALL=$(paste -sd'|' exclude_oisd_small.txt)
-          EXCLUDE_OISD_NSFW_SMALL=$(paste -sd'|' exclude_oisd_nsfw_small.txt)
-          curl -sSL $OISD_SMALL | perl -ne '/^server=\/([^\/]+)\// && print "$1\n"' | grep -vE "$EXCLUDE_OISD_SMALL" > ../domain-list-community/data/oisd-small
-          curl -sSL $OISD_NSFW_SMALL | perl -ne '/^server=\/([^\/]+)\// && print "$1\n"' | grep -vE "$EXCLUDE_OISD_NSFW_SMALL" > ../domain-list-community/data/oisd-nsfw-small
+          # Ubah daftar DNSMasq OISD jadi daftar domain, buang domain di berkas exclude.
+          build_oisd_list() {
+            local url=$1 output_name=$2 exclude_file=$3
+            local exclude_pattern
+            exclude_pattern=$(paste -sd'|' "$exclude_file")
+            curl -sSL "$url" \
+              | perl -ne '/^server=\/([^\/]+)\// && print "$1\n"' \
+              | grep -vE "$exclude_pattern" \
+              > "../domain-list-community/data/$output_name"
+            [ -s "../domain-list-community/data/$output_name" ] || {
+              echo "Daftar $output_name kosong, unduhan $url gagal"
+              exit 1
+            }
+          }
+
+          build_oisd_list "$OISD_BIG" oisd-big exclude_oisd_ads.txt
+          build_oisd_list "$OISD_SMALL" oisd-small exclude_oisd_ads.txt
+          build_oisd_list "$OISD_NSFW_SMALL" oisd-nsfw-small exclude_oisd_nsfw_small.txt
           cp raven_nsfw ../domain-list-community/data/raven_nsfw
           
           # Ganti list cn dengan stub verifikasi. mihomo hanya mengecek entry
