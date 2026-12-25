@@ -33,6 +33,7 @@ jobs:
           echo "OISD_BIG=https://big.oisd.nl/dnsmasq" >> $GITHUB_ENV
           echo "OISD_SMALL=https://small.oisd.nl/dnsmasq" >> $GITHUB_ENV
           echo "OISD_NSFW_SMALL=https://nsfw-small.oisd.nl/dnsmasq" >> $GITHUB_ENV
+          echo "ABPINDO_DNSMASQ=https://raw.githubusercontent.com/ABPindo/indonesianadblockrules/master/subscriptions/dnsmasq_adult_server.txt" >> $GITHUB_ENV
           
           # Folder untuk penerbitan
           mkdir -p Publish
@@ -95,24 +96,31 @@ jobs:
           
           cd geosite-build
           
-          # Ubah daftar DNSMasq OISD jadi daftar domain, buang domain di berkas exclude.
+          # Ubah daftar DNSMasq OISD (dan sumber tambahan) jadi daftar domain, buang domain di berkas exclude.
           build_oisd_list() {
-            local url=$1 output_name=$2 exclude_file=$3
+            local output_name=$1 exclude_file=$2
+            shift 2
             local exclude_pattern
             exclude_pattern=$(paste -sd'|' "$exclude_file")
-            curl -sSL "$url" \
-              | perl -ne '/^server=\/([^\/]+)\// && print "$1\n"' \
+            {
+              local url
+              for url in "$@"; do
+                curl -sSL --retry 5 --retry-delay 10 --max-time 300 "$url" \
+                  | perl -ne '/^server=\/([^\/]+)\// && print "$1\n"'
+              done
+            } \
               | grep -vE "$exclude_pattern" \
+              | sort -u \
               > "../domain-list-community/data/$output_name"
             [ -s "../domain-list-community/data/$output_name" ] || {
-              echo "Daftar $output_name kosong, unduhan $url gagal"
+              echo "Daftar $output_name kosong, unduhan gagal"
               exit 1
             }
           }
 
-          build_oisd_list "$OISD_BIG" oisd-big exclude_oisd_ads.txt
-          build_oisd_list "$OISD_SMALL" oisd-small exclude_oisd_ads.txt
-          build_oisd_list "$OISD_NSFW_SMALL" oisd-nsfw-small exclude_oisd_nsfw_small.txt
+          build_oisd_list oisd-big exclude_oisd_ads.txt "$OISD_BIG"
+          build_oisd_list oisd-small exclude_oisd_ads.txt "$OISD_SMALL" "$ABPINDO_DNSMASQ"
+          build_oisd_list oisd-nsfw-small exclude_oisd_nsfw_small.txt "$OISD_NSFW_SMALL"
           cp raven_nsfw ../domain-list-community/data/raven_nsfw
           
           # Ganti list cn dengan stub verifikasi. mihomo hanya mengecek entry
