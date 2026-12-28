@@ -8,6 +8,7 @@ def make_cfg(tmp_path, **over):
     base = dict(
         collected_file=str(tmp_path / "collected.txt"),
         channels_state_file=str(tmp_path / "channels.json"),
+        retired_file=str(tmp_path / "retired.txt"),
         seed_file="seed", subscriptions_file="sub", webpages_file="web",
         telegram_depth=3, concurrency=8, timeout=15, http_retry=2,
         max_new_channels=50, min_collected=0,
@@ -107,7 +108,7 @@ def test_run_increments_run_count_and_tracks_invalid(tmp_path):
 
 
 def test_run_retires_after_threshold(tmp_path):
-    from state import STATUS_INVALID, load_state, save_state, State, ChannelState
+    from state import STATUS_INVALID, load_all, save_state, State, ChannelState
     cfg = make_cfg(tmp_path, retire_after=1)
     save_state(cfg.channels_state_file, State(run_count=4, channels={"ch": ChannelState()}))
     ad = FakeAdapter(FetchResult(
@@ -115,7 +116,8 @@ def test_run_retires_after_threshold(tmp_path):
         state_updates={"ch": ChannelState(status=STATUS_INVALID)},
     ))
     run_collection(cfg, [ad])
-    st = load_state(cfg.channels_state_file)
+    st = load_all(cfg.channels_state_file, cfg.retired_file)
     assert st.run_count == 5
-    assert st.channels["ch"].retired_at != 0
-    assert st.channels["ch"].retired_at == st.run_count
+    assert "ch" not in st.channels
+    assert st.retired["ch"].retired_at != 0
+    assert st.retired["ch"].retired_at == st.run_count

@@ -99,6 +99,9 @@ jobs:
           if [ -f ASSET/Proxy/channels.json ]; then
             cp ASSET/Proxy/channels.json channels.json
           fi
+          if [ -f ASSET/Proxy/retired.txt ]; then
+            cp ASSET/Proxy/retired.txt retired.txt
+          fi
           pip install -r requirements.txt
           python main.py
           cp collected.txt ../proxy-build/collected.txt
@@ -189,6 +192,9 @@ jobs:
 
           if [ -f source/proxy-collector/channels.json ]; then
             cp source/proxy-collector/channels.json asset/Proxy/channels.json
+          fi
+          if [ -f source/proxy-collector/retired.txt ]; then
+            cp source/proxy-collector/retired.txt asset/Proxy/retired.txt
           fi
 
       - name: Commit & push asset

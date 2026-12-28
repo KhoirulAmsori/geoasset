@@ -23,6 +23,7 @@ def env_int(key: str, default: int) -> int:
 class Config:
     collected_file: str
     channels_state_file: str
+    retired_file: str
     seed_file: str
     subscriptions_file: str
     webpages_file: str
@@ -41,6 +42,7 @@ def load_config() -> Config:
     cfg = Config(
         collected_file=env_or("CollectedFile", "collected.txt"),
         channels_state_file=env_or("ChannelsStateFile", "channels.json"),
+        retired_file=env_or("RetiredFile", "retired.txt"),
         seed_file=env_or("SeedFile", "channels_seed.txt"),
         subscriptions_file=env_or("SubscriptionsFile", "subscriptions.txt"),
         webpages_file=env_or("WebpagesFile", "webpages.txt"),

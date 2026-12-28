@@ -5,9 +5,14 @@ from state import (
     State,
     apply_run,
     is_due,
+    load_all,
+    load_retired,
     load_state,
+    save_all,
+    save_retired,
     save_state,
     select_channels,
+    split_retired,
 )
 
 
@@ -147,7 +152,8 @@ def test_apply_run_invalid_increments_fail_count():
 def test_apply_run_retires_at_threshold():
     base = State(run_count=1, channels={"a": ChannelState(fail_count=9)})
     st = apply_run(base, {"a": ChannelState(status=STATUS_INVALID)}, retire_after=10, retry_after=30)
-    assert st.channels["a"].retired_at == st.run_count
+    assert "a" not in st.channels
+    assert st.retired["a"].retired_at == st.run_count
 
 
 def test_apply_run_leaves_unscraped_channels_untouched():
@@ -195,3 +201,103 @@ def test_select_channels_lowercases_and_dedupes():
     st = State(run_count=0, channels={"Mixed": ChannelState()})
     got = select_channels(["Mixed", "mixed"], st, retry_after=30)
     assert got == ["mixed"]
+
+
+def test_retired_ledger_round_trip(tmp_path):
+    p = tmp_path / "retired.txt"
+    retired = {
+        "dead_one": ChannelState(
+            last_id=42, status=STATUS_INVALID, last_ok="2026-09-01T00:00:00Z",
+            fail_count=11, retired_at=7,
+        ),
+    }
+    save_retired(str(p), retired)
+    loaded = load_retired(str(p))
+    assert set(loaded) == {"dead_one"}
+    assert loaded["dead_one"].retired_at == 7
+    assert loaded["dead_one"].last_id == 42
+    assert loaded["dead_one"].fail_count == 11
+    assert loaded["dead_one"].last_ok == "2026-09-01T00:00:00Z"
+
+
+def test_load_retired_skips_malformed_lines(tmp_path):
+    p = tmp_path / "retired.txt"
+    p.write_text("# comment\n\n\t1\t2\n  \ngood\t3\t4\t5\t\n", encoding="utf-8")
+    loaded = load_retired(str(p))
+    assert set(loaded) == {"good"}
+    assert loaded["good"].retired_at == 3
+    assert loaded["good"].fail_count == 5
+
+
+def test_split_retired_migrates_inline_retired_channels():
+    st = State(
+        run_count=10,
+        channels={
+            "live": ChannelState(last_id=5),
+            "dead": ChannelState(last_id=3, status=STATUS_INVALID, fail_count=10, retired_at=8),
+        },
+    )
+    migrated = split_retired(st)
+    assert set(migrated.channels) == {"live"}
+    assert set(migrated.retired) == {"dead"}
+    assert migrated.retired["dead"].retired_at == 8
+
+
+def test_apply_run_moves_channel_to_retired_and_back(tmp_path):
+    base = State(run_count=1, channels={"a": ChannelState(fail_count=9)})
+    st = apply_run(base, {"a": ChannelState(status=STATUS_INVALID)}, retire_after=10, retry_after=30)
+    assert "a" not in st.channels
+    assert "a" in st.retired
+    assert st.retired["a"].retired_at == st.run_count
+
+    # Retry after RetryAfter runs; recovery drops the retired entry.
+    st.run_count = 40
+    assert is_due(st, "a", retry_after=30) is True
+    recovered = apply_run(st, {"a": ChannelState(status=STATUS_ACTIVE, last_ok="t")}, 10, 30)
+    assert "a" in recovered.channels
+    assert "a" not in recovered.retired
+    assert recovered.channels["a"].retired_at == 0
+
+
+def test_apply_run_retried_but_still_invalid_re_retires():
+    st = State(run_count=39, retired={"a": ChannelState(fail_count=10, retired_at=10)})
+    after = apply_run(st, {"a": ChannelState(status=STATUS_INVALID)}, retire_after=10, retry_after=30)
+    assert "a" not in after.channels
+    assert after.retired["a"].retired_at == 40
+    assert after.retired["a"].fail_count == 11
+
+
+def test_save_all_and_load_all_keep_both_files(tmp_path):
+    channels = str(tmp_path / "channels.json")
+    retired = str(tmp_path / "retired.txt")
+    save_all(channels, retired, State(
+        run_count=5,
+        channels={"live": ChannelState(last_id=9)},
+        retired={"dead": ChannelState(last_id=1, retired_at=3, fail_count=10)},
+    ))
+    st = load_all(channels, retired)
+    assert set(st.channels) == {"live"}
+    assert set(st.retired) == {"dead"}
+    assert st.run_count == 5
+
+
+def test_load_all_migrates_inline_retired_from_old_state(tmp_path):
+    channels = str(tmp_path / "channels.json")
+    retired = str(tmp_path / "retired.txt")
+    save_state(channels, State(
+        run_count=5,
+        channels={
+            "live": ChannelState(last_id=9),
+            "dead": ChannelState(retired_at=2, fail_count=10),
+        },
+    ))
+    st = load_all(channels, retired)
+    assert set(st.channels) == {"live"}
+    assert set(st.retired) == {"dead"}
+
+
+def test_select_channels_skips_retired_ledger_and_includes_due():
+    st = State(run_count=20, retired={"dead": ChannelState(retired_at=10)})
+    assert select_channels(["dead", "live"], st, retry_after=30) == ["live"]
+    st.run_count = 40
+    assert select_channels(["dead"], st, retry_after=30) == ["dead"]

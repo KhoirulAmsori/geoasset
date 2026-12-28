@@ -4,7 +4,7 @@ from typing import Callable
 from adapters.base import SourceAdapter
 from config import Config
 from extract import dedupe_sorted
-from state import apply_run, load_state, save_state
+from state import apply_run, load_all, save_all
 from util import atomic_write
 
 
@@ -19,7 +19,7 @@ def run_collection(
 ) -> int:
     log = log or (lambda _msg: None)
 
-    state = load_state(cfg.channels_state_file)
+    state = load_all(cfg.channels_state_file, cfg.retired_file)
 
     all_configs: list[str] = []
     updates = {}
@@ -47,7 +47,7 @@ def run_collection(
     if body:
         body += "\n"
     atomic_write(cfg.collected_file, body)
-    save_state(cfg.channels_state_file, state)
+    save_all(cfg.channels_state_file, cfg.retired_file, state)
     log(f"collected {len(configs)} configs from {adapter_count} adapters")
 
     if cfg.min_collected > 0 and len(configs) < cfg.min_collected:

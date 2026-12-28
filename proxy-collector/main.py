@@ -9,7 +9,7 @@ from adapters.telegram import TelegramAdapter
 from adapters.webpage import WebpageAdapter
 from config import Config, load_config
 from engine import run_collection
-from state import ChannelState, load_state, select_channels
+from state import ChannelState, load_all, select_channels
 
 USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 
@@ -103,20 +103,22 @@ def main(argv: list[str] | None = None) -> int:
     cfg = load_config()
     session = requests.Session()
 
-    state = load_state(cfg.channels_state_file)
+    state = load_all(cfg.channels_state_file, cfg.retired_file)
     seed = load_lines(cfg.seed_file)
     channels = select_channels(seed, state, cfg.retry_after)
     states = {
-        name: state.channels.get(name, ChannelState())
+        name: state.channels.get(name) or state.retired.get(name) or ChannelState()
         for name in channels
     }
 
     def log(msg: str) -> None:
         print(msg, flush=True)
 
-    retired = len({c.lower() for c in seed} | {c.lower() for c in state.channels}) - len(channels)
-    if retired > 0:
-        log(f"skipping {retired} retired channels (retry every {cfg.retry_after} runs)")
+    skipped = len(
+        {c.lower() for c in seed} | set(state.channels) | set(state.retired)
+    ) - len(channels)
+    if skipped > 0:
+        log(f"skipping {skipped} retired channels (retry every {cfg.retry_after} runs)")
 
     adapters = build_adapters(cfg, session, channels, states, log)
 

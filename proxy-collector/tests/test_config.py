@@ -27,7 +27,7 @@ def test_env_int_bad_value(monkeypatch):
 
 
 def test_load_config_defaults(monkeypatch):
-    for k in ("CollectedFile", "ChannelsStateFile", "SeedFile",
+    for k in ("CollectedFile", "ChannelsStateFile", "RetiredFile", "SeedFile",
               "SubscriptionsFile", "WebpagesFile", "TelegramDepth",
               "Concurrency", "Timeout", "HttpRetry", "MaxNewChannels",
               "MinCollected", "SkipPushFlag", "RetireAfter", "RetryAfter"):
@@ -35,6 +35,7 @@ def test_load_config_defaults(monkeypatch):
     cfg = config.load_config()
     assert cfg.collected_file == "collected.txt"
     assert cfg.channels_state_file == "channels.json"
+    assert cfg.retired_file == "retired.txt"
     assert cfg.seed_file == "channels_seed.txt"
     assert cfg.subscriptions_file == "subscriptions.txt"
     assert cfg.webpages_file == "webpages.txt"
