@@ -3,7 +3,7 @@ module github.com/Loyalsoldier/domain-list-custom
 go 1.27.0
 
 require (
-	github.com/v2fly/v2ray-core/v5 v5.57.0
+	github.com/v2fly/v2ray-core/v5 v5.57.2
 	google.golang.org/protobuf v1.36.12
 )
 
